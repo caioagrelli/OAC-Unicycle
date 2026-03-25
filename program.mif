@@ -1,0 +1,40 @@
+-- =============================================================================
+-- program.mif
+-- Instruction Memory initialization file
+--
+-- Format  : 32-bit word (WIDTH = 32), HEX addresses and data
+-- Capacity: 256 words (DEPTH = 256)
+-- Usage   : loaded by sc_imem.sv via altsyncram init_file parameter
+--
+-- Instruction encoding reminder (RISC-V RV32I):
+--   NOP  = addi x0, x0, 0 = 32'h00000013
+--
+-- To assemble your program:
+--   1. Write RISC-V assembly
+--   2. Assemble with riscv32-unknown-elf-as (or online tools)
+--   3. Extract .text section as 32-bit words
+--   4. Replace the entries below using HEX address : HEX data format
+--
+-- Example program (stored at word addresses 000..003):
+--   000 : 00500093;  -- addi x1, x0, 5       (x1 = 5)
+--   001 : 00A00113;  -- addi x2, x0, 10      (x2 = 10)
+--   002 : 00208133;  -- add  x2, x1, x2      (x2 = x1 + x2 = 15)
+--   003 : 0020A023;  -- sw   x2, 0(x1)       (mem[5] = x2)
+--   004 : 0050A183;  -- lw   x3, 5(x1)       (x3 = mem[5] = 15)
+--   005 : FE3194E3;  -- bne  x3, x3 ... (infinite loop placeholder)
+-- =============================================================================
+
+DEPTH = 256;
+WIDTH = 32;
+ADDRESS_RADIX = HEX;
+DATA_RADIX = HEX;
+
+CONTENT
+BEGIN
+
+-- Startup: fill entire memory with NOP (addi x0, x0, 0)
+-- Replace individual entries with your assembled instructions
+
+[000..0FF] : 00000013;  -- NOP: addi x0, x0, 0
+
+END;

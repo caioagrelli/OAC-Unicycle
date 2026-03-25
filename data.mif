@@ -1,0 +1,31 @@
+-- =============================================================================
+-- data.mif
+-- Data Memory initialization file
+--
+-- Format  : 32-bit word (WIDTH = 32), HEX addresses and data
+-- Capacity: 256 words (DEPTH = 256)
+-- Usage   : loaded by sc_dmem.sv via altsyncram init_file parameter
+--
+-- Address mapping (from the datapath):
+--   Byte address (from ALU) -> word address = byte_addr[9:2]
+--
+--   Word 000 -> byte address 0x000 (0)
+--   Word 001 -> byte address 0x004 (4)
+--   Word 002 -> byte address 0x008 (8)
+--   ...
+--   Word 0FF -> byte address 0x3FC (1020)
+--
+-- All words default to 0. Add initial data values below as needed.
+-- =============================================================================
+
+DEPTH = 256;
+WIDTH = 32;
+ADDRESS_RADIX = HEX;
+DATA_RADIX = HEX;
+
+CONTENT
+BEGIN
+
+[000..0FF] : 00000000;  -- Initialize all data memory to zero
+
+END;
