@@ -1,27 +1,42 @@
 -- =============================================================================
 -- program.mif
--- Instruction Memory initialization file
+-- Test program for single-cycle RISC-V (sc_top.sv)
 --
--- Format  : 32-bit word (WIDTH = 32), HEX addresses and data
--- Capacity: 256 words (DEPTH = 256)
--- Usage   : loaded by sc_imem.sv via altsyncram init_file parameter
+-- Exercises every supported instruction:
+--   lw, add, sub, and, or, slt, sw, beq
 --
--- Instruction encoding reminder (RISC-V RV32I):
---   NOP  = addi x0, x0, 0 = 32'h00000013
+-- Register usage:
+--   x2 = A (loaded from mem[0]=5, reused as countdown counter)
+--   x3 = B (loaded from mem[4]=3)
+--   x4 = 1 (decrement constant, loaded from mem[8])
+--   x5 = A + B = 8
+--   x6 = A - B = 2
+--   x7 = A AND B = 1  (101 AND 011 = 001)
+--   x8 = A OR  B = 7  (101 OR  011 = 111)
+--   x9 = (B < A) = 1  (slt: 3 < 5 = true)
 --
--- To assemble your program:
---   1. Write RISC-V assembly
---   2. Assemble with riscv32-unknown-elf-as (or online tools)
---   3. Extract .text section as 32-bit words
---   4. Replace the entries below using HEX address : HEX data format
+-- Data memory layout (byte addresses -> word address = byte_addr/4):
+--   byte  0 (word 000) : A = 5          [input]
+--   byte  4 (word 001) : B = 3          [input]
+--   byte  8 (word 002) : 1              [input, decrement constant]
+--   byte 12 (word 003) : A+B = 8        [output, written by sw]
+--   byte 16 (word 004) : A-B = 2        [output, written by sw]
+--   byte 20 (word 005) : last countdown [output, updated each loop iteration]
 --
--- Example program (stored at word addresses 000..003):
---   000 : 00500093;  -- addi x1, x0, 5       (x1 = 5)
---   001 : 00A00113;  -- addi x2, x0, 10      (x2 = 10)
---   002 : 00208133;  -- add  x2, x1, x2      (x2 = x1 + x2 = 15)
---   003 : 0020A023;  -- sw   x2, 0(x1)       (mem[5] = x2)
---   004 : 0050A183;  -- lw   x3, 5(x1)       (x3 = mem[5] = 15)
---   005 : FE3194E3;  -- bne  x3, x3 ... (infinite loop placeholder)
+-- Execution trace:
+--   PC 0x000-0x008 : load A, B, const from memory
+--   PC 0x00C-0x01C : add, sub, and, or, slt
+--   PC 0x020-0x024 : store sum and diff to memory
+--   PC 0x028-0x034 : countdown loop (x2: 5->4->3->2->1->0)
+--   PC 0x038       : halt (self-loop)
+--
+-- Instruction encoding (manual, RISC-V RV32I):
+--
+--   R-type: (funct7<<25)|(rs2<<20)|(rs1<<15)|(funct3<<12)|(rd<<7)|opcode
+--   I-type: (imm<<20)|(rs1<<15)|(funct3<<12)|(rd<<7)|opcode
+--   S-type: (imm[11:5]<<25)|(rs2<<20)|(rs1<<15)|(funct3<<12)|(imm[4:0]<<7)|opcode
+--   B-type: (imm[12]<<31)|(imm[10:5]<<25)|(rs2<<20)|(rs1<<15)|
+--           (funct3<<12)|(imm[4:1]<<8)|(imm[11]<<7)|opcode
 -- =============================================================================
 
 DEPTH = 256;
@@ -32,9 +47,34 @@ DATA_RADIX = HEX;
 CONTENT
 BEGIN
 
--- Startup: fill entire memory with NOP (addi x0, x0, 0)
--- Replace individual entries with your assembled instructions
+-- ---- Load operands from data memory (I-type, opcode=0x03, funct3=2) --------
+000 : 00002103;  -- lw x2,  0(x0)    x2 = mem[0]  = 5   (A)
+001 : 00402183;  -- lw x3,  4(x0)    x3 = mem[4]  = 3   (B)
+002 : 00802203;  -- lw x4,  8(x0)    x4 = mem[8]  = 1   (decrement constant)
 
-[000..0FF] : 00000013;  -- NOP: addi x0, x0, 0
+-- ---- Arithmetic / logic (R-type, opcode=0x33) -------------------------------
+003 : 003102B3;  -- add x5, x2, x3   x5 = 5 + 3   = 8   funct3=000 funct7=00
+004 : 40310333;  -- sub x6, x2, x3   x6 = 5 - 3   = 2   funct3=000 funct7=20
+005 : 003173B3;  -- and x7, x2, x3   x7 = 5 AND 3 = 1   funct3=111 funct7=00
+006 : 00316433;  -- or  x8, x2, x3   x8 = 5 OR  3 = 7   funct3=110 funct7=00
+007 : 0021A4B3;  -- slt x9, x3, x2   x9 = (3<5)   = 1   funct3=010 funct7=00
+
+-- ---- Store results (S-type, opcode=0x23, funct3=2) -------------------------
+008 : 00502623;  -- sw x5, 12(x0)    mem[12] = x5 = 8
+009 : 00602823;  -- sw x6, 16(x0)    mem[16] = x6 = 2
+
+-- ---- Countdown loop: x2 from 5 down to 0 -----------------------------------
+-- loop: PC=0x028
+00A : 00010863;  -- beq x2, x0, +16  if x2==0 jump to halt (0x028+16=0x038)
+00B : 40410133;  -- sub x2, x2, x4   x2 = x2 - 1
+00C : 00202A23;  -- sw  x2, 20(x0)   mem[20] = x2   (store current counter)
+00D : FE000AE3;  -- beq x0, x0, -12  always jump back to loop (0x034-12=0x028)
+
+-- ---- Halt: infinite self-loop -----------------------------------------------
+-- halt: PC=0x038
+00E : 00000063;  -- beq x0, x0, 0    jump to self (PC+0 = PC)
+
+-- ---- Remainder: NOPs --------------------------------------------------------
+[00F..0FF] : 00000013;  -- nop (addi x0, x0, 0)
 
 END;

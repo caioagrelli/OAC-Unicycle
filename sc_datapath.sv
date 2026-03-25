@@ -39,7 +39,11 @@ module sc_datapath (
     // Opcode fed back to the control unit
     output logic [6:0]  Opcode,
     // Observability: current PC (useful for SignalTap / testbench)
-    output logic [31:0] PC
+    output logic [31:0] PC,
+    // MMIO: LCD controller interface (routed from sc_dmem)
+    output logic        lcd_valid,
+    output logic        lcd_rs,
+    output logic [7:0]  lcd_byte
 );
 
     // -------------------------------------------------------------------------

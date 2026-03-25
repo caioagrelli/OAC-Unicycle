@@ -1,21 +1,26 @@
 -- =============================================================================
 -- data.mif
--- Data Memory initialization file
+-- Data Memory initialization file - single-cycle RISC-V test program
 --
--- Format  : 32-bit word (WIDTH = 32), HEX addresses and data
--- Capacity: 256 words (DEPTH = 256)
--- Usage   : loaded by sc_dmem.sv via altsyncram init_file parameter
+-- Word address = byte_address / 4  (sc_dmem uses alu_result[9:2])
 --
--- Address mapping (from the datapath):
---   Byte address (from ALU) -> word address = byte_addr[9:2]
+-- Initial values required by program.mif:
+--   word 000 (byte  0) : A = 5   -> loaded by: lw x2, 0(x0)
+--   word 001 (byte  4) : B = 3   -> loaded by: lw x3, 4(x0)
+--   word 002 (byte  8) : 1       -> loaded by: lw x4, 8(x0)  (decrement)
 --
---   Word 000 -> byte address 0x000 (0)
---   Word 001 -> byte address 0x004 (4)
---   Word 002 -> byte address 0x008 (8)
---   ...
---   Word 0FF -> byte address 0x3FC (1020)
+-- Values written at runtime by the program:
+--   word 003 (byte 12) : A+B = 8         (sw x5, 12(x0))
+--   word 004 (byte 16) : A-B = 2         (sw x6, 16(x0))
+--   word 005 (byte 20) : countdown val   (sw x2, 20(x0), updated each loop)
 --
--- All words default to 0. Add initial data values below as needed.
+-- Expected final state (after halt):
+--   word 000 : 00000005  (A=5, unchanged)
+--   word 001 : 00000003  (B=3, unchanged)
+--   word 002 : 00000001  (const=1, unchanged)
+--   word 003 : 00000008  (sum: 5+3)
+--   word 004 : 00000002  (diff: 5-3)
+--   word 005 : 00000000  (last countdown value: x2 reached 0)
 -- =============================================================================
 
 DEPTH = 256;
@@ -26,6 +31,12 @@ DATA_RADIX = HEX;
 CONTENT
 BEGIN
 
-[000..0FF] : 00000000;  -- Initialize all data memory to zero
+-- Input operands for the program
+000 : 00000005;  -- A = 5
+001 : 00000003;  -- B = 3
+002 : 00000001;  -- decrement constant = 1
+
+-- Result slots (will be overwritten at runtime; initialized to 0)
+[003..0FF] : 00000000;
 
 END;
