@@ -80,14 +80,13 @@ module sc_datapath (
         else        pc_reg <= pc_next;
     end
 
-    assign PC = pc_reg;
+    // assign PC = pc_reg;
 
     // -------------------------------------------------------------------------
     // Instruction Memory
-    // Word address = pc[9:2]; the memory uses the ~clk trick (see sc_imem.sv)
+    // Word address = pc[9:2]; leitura assíncrona (MLAB, sem clock)
     // -------------------------------------------------------------------------
     sc_imem imem (
-        .clk   (clk),
         .addr  (pc_reg[9:2]),
         .instr (instr)
     );
@@ -157,14 +156,17 @@ module sc_datapath (
 
     // -------------------------------------------------------------------------
     // Data Memory
-    // Word address = alu_result[9:2]; uses the ~clk trick (see sc_dmem.sv)
+    // Word address = alu_result[9:2]; leitura assíncrona (MLAB, sem clock)
     // -------------------------------------------------------------------------
     sc_dmem dmem (
         .clk       (clk),
         .MemWrite  (MemWrite),
         .addr      (alu_result[9:2]),
         .WriteData (read_data2),
-        .ReadData  (mem_read_data)
+        .ReadData  (mem_read_data),
+        .lcd_valid (lcd_valid),
+        .lcd_rs    (lcd_rs),
+        .lcd_byte  (lcd_byte)
     );
 
     // -------------------------------------------------------------------------
