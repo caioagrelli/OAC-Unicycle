@@ -1,26 +1,20 @@
 -- =============================================================================
 -- data.mif
--- Data Memory initialization file - single-cycle RISC-V test program
+-- Data Memory initialization - single-cycle RISC-V test program
 --
 -- Word address = byte_address / 4  (sc_dmem uses alu_result[9:2])
 --
--- Initial values required by program.mif:
---   word 000 (byte  0) : A = 5   -> loaded by: lw x2, 0(x0)
---   word 001 (byte  4) : B = 3   -> loaded by: lw x3, 4(x0)
---   word 002 (byte  8) : 1       -> loaded by: lw x4, 8(x0)  (decrement)
+-- Initial values read by program.mif:
+--   word 000 (byte  0) : A = 5   -> lw x1, 0(x0)
+--   word 001 (byte  4) : B = 3   -> lw x2, 4(x0)
 --
--- Values written at runtime by the program:
---   word 003 (byte 12) : A+B = 8         (sw x5, 12(x0))
---   word 004 (byte 16) : A-B = 2         (sw x6, 16(x0))
---   word 005 (byte 20) : countdown val   (sw x2, 20(x0), updated each loop)
---
--- Expected final state (after halt):
---   word 000 : 00000005  (A=5, unchanged)
---   word 001 : 00000003  (B=3, unchanged)
---   word 002 : 00000001  (const=1, unchanged)
---   word 003 : 00000008  (sum: 5+3)
---   word 004 : 00000002  (diff: 5-3)
---   word 005 : 00000000  (last countdown value: x2 reached 0)
+-- Values written at runtime by the program (sw instructions):
+--   word 002 (byte  8) : A+B = 8
+--   word 003 (byte 12) : A-B = 2
+--   word 004 (byte 16) : A AND B = 1
+--   word 005 (byte 20) : A OR  B = 7
+--   word 006 (byte 24) : slt(B<A) = 1
+--   word 007 (byte 28) : slt(A<B) = 0
 -- =============================================================================
 
 DEPTH = 256;
@@ -31,12 +25,9 @@ DATA_RADIX = HEX;
 CONTENT
 BEGIN
 
--- Input operands for the program
 000 : 00000005;  -- A = 5
 001 : 00000003;  -- B = 3
-002 : 00000001;  -- decrement constant = 1
 
--- Result slots (will be overwritten at runtime; initialized to 0)
-[003..0FF] : 00000000;
+[002..0FF] : 00000000;
 
 END;
