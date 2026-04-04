@@ -1,40 +1,20 @@
 // =============================================================================
 // sc_dmem.sv
-// Data Memory with memory-mapped I/O - single-cycle RISC-V
+// Data Memory - single-cycle RISC-V
 //
 // Capacity  : 256 words x 32 bits = 1 KB (word-aligned, LW/SW only)
-// Technology: LUTRAM / MLAB (inferido pelo Quartus a partir da descrição
-//             comportamental com leitura assíncrona)
-// Init file : data.mif  (carregado via atributo ram_init_file)
+// Technology: Altera altsyncram (Dual-Port)
+// Init file : data.mif  (32-bit word format, HEX radix)
 //
-// -- Leitura assíncrona, escrita síncrona -------------------------------------
-//   Leitura (LW) : assign ReadData = mem[addr]  — combinacional, sem clock.
-//   Escrita (SW) : always_ff posedge clk         — registrada na borda de subida.
+// -- ~clk timing trick --------------------------------------------------------
+//   Same convention as sc_imem.sv and the existing pipeline memory modules.
+//   Both write (Port A) and read (Port B) are clocked on the falling edge.
+//   The read output is UNREGISTERED, so data is available combinatorially
+//   right after the falling edge and stable before the next rising edge.
 //
-//   Sem clock no caminho de leitura: o Quartus infere MLAB / LUTRAM.
-//   O período completo (20 ns) fica disponível para o caminho LW:
-//     posedge → imem → decode → regfile → ALU → mem[alu_result] → mux → posedge
-//
-// -- Mapeamento de endereços --------------------------------------------------
-//   alu_result é endereço de byte; endereço de palavra = alu_result[9:2].
-//   Apenas LW/SW word-aligned são suportados (subconjunto §4.4).
-//
-//   Word addresses 0x00..0xFD : memória de dados regular
-//   Word address   0xFE       : MMIO_LCD_CMD   (byte address 0x3F8)
-//   Word address   0xFF       : MMIO_LCD_DATA  (byte address 0x3FC)
-//
-// -- Protocolo MMIO -----------------------------------------------------------
-//   SW para endereço MMIO não grava no array de memória.
-//   Em vez disso, afirma lcd_valid e apresenta lcd_rs e lcd_byte ao
-//   controlador do LCD (sc_lcd_ctrl), que amostra na borda de subida do clk.
-//
-//   Mapping to HD44780U interface:
-//     MMIO_LCD_CMD  -> lcd_rs = 0  (Instruction Register: clear, cursor...)
-//     MMIO_LCD_DATA -> lcd_rs = 1  (Data Register: ASCII character)
-//
-//   Assembly usage example:
-//     sw  x1, 0x3F8(x0)   -- send x1[7:0] as LCD command  (RS=0)
-//     sw  x2, 0x3FC(x0)   -- send x2[7:0] as LCD data     (RS=1)
+// -- Address mapping ----------------------------------------------------------
+//   ALU computes a byte address; the word address is alu_result[9:2].
+//   Only word-aligned LW/SW are supported (Section 4.4 subset).
 // =============================================================================
 
 `timescale 1ns / 1ps
@@ -44,50 +24,56 @@ module sc_dmem (
     input  logic        MemWrite,    // 1 = write WriteData to addr (SW)
     input  logic [7:0]  addr,        // Word address: connect alu_result[9:2]
     input  logic [31:0] WriteData,   // Data to write (rs2 value)
-    output logic [31:0] ReadData,    // Data read from memory (combinatorial)
-    // -------------------------------------------------------------------------
-    // MMIO interface: LCD controller (HD44780U)
-    // -------------------------------------------------------------------------
-    output logic        lcd_valid,   // Level: 1 while a MMIO write is in progress
-    output logic        lcd_rs,      // 0 = command (RS=0), 1 = data (RS=1)
-    output logic [7:0]  lcd_byte     // Byte sent to the LCD (WriteData[7:0])
+    output logic [31:0] ReadData     // Data read from memory
 );
 
     // -------------------------------------------------------------------------
-    // MMIO address constants (word addresses)
+    // altsyncram: data memory
     // -------------------------------------------------------------------------
-    localparam MMIO_LCD_CMD  = 8'hFE;  // byte addr 0x3F8
-    localparam MMIO_LCD_DATA = 8'hFF;  // byte addr 0x3FC
+    wire [31:0] q_b;
+    assign ReadData = q_b;
 
-    // -------------------------------------------------------------------------
-    // MMIO decode (combinatorial)
-    // -------------------------------------------------------------------------
-    logic is_mmio;
-    assign is_mmio = (addr == MMIO_LCD_CMD) || (addr == MMIO_LCD_DATA);
-
-    // -------------------------------------------------------------------------
-    // MMIO outputs (combinatorial — amostrados pelo sc_lcd_ctrl no posedge)
-    // -------------------------------------------------------------------------
-    assign lcd_valid = MemWrite & is_mmio;
-    assign lcd_rs    = (addr == MMIO_LCD_DATA);
-    assign lcd_byte  = WriteData[7:0];
-
-    // -------------------------------------------------------------------------
-    // Memory array — LUTRAM / MLAB (leitura assíncrona, escrita síncrona)
-    // O atributo ram_init_file carrega o conteúdo inicial do arquivo MIF.
-    // O Quartus infere MLAB porque a leitura é combinacional (sem clock).
-    // -------------------------------------------------------------------------
-    logic [31:0] mem [0:255];
-
-    initial $readmemh("data.hex", mem);
-
-    // Leitura assíncrona
-    assign ReadData = mem[addr];
-
-    // Escrita síncrona (borda de subida); ignorada para endereços MMIO
-    always_ff @(posedge clk) begin
-        if (MemWrite && !is_mmio)
-            mem[addr] <= WriteData;
-    end
+    altsyncram #(
+        .operation_mode                     ("DUAL_PORT"),
+        .width_a                            (32),
+        .widthad_a                          (8),
+        .numwords_a                         (256),
+        .width_b                            (32),
+        .widthad_b                          (8),
+        .numwords_b                         (256),
+        .outdata_reg_b                      ("UNREGISTERED"),
+        .address_reg_b                      ("CLOCK0"),
+        .outdata_aclr_b                     ("NONE"),
+        .address_aclr_b                     ("NONE"),
+        .read_during_write_mode_mixed_ports ("DONT_CARE"),
+        .init_file                          ("data.mif"),
+        .power_up_uninitialized             ("FALSE"),
+        .intended_device_family             ("Cyclone IV E"),
+        .lpm_type                           ("altsyncram"),
+        .clock_enable_input_a               ("BYPASS"),
+        .clock_enable_input_b               ("BYPASS"),
+        .clock_enable_output_b              ("BYPASS")
+    ) altsyncram_dmem (
+        // --- Port A: write ---
+        .address_a      (addr),
+        .data_a         (WriteData),
+        .wren_a         (MemWrite),
+        // --- Port B: read ---
+        .address_b      (addr),
+        .q_b            (q_b),
+        // --- Clock: falling edge ---
+        .clock0         (~clk),
+        // --- Unused ports ---
+        .aclr0          (1'b0),         .aclr1          (1'b0),
+        .addressstall_a (1'b0),         .addressstall_b (1'b0),
+        .byteena_a      (1'b1),         .byteena_b      (1'b1),
+        .clock1         (1'b1),
+        .clocken0       (1'b1),         .clocken1       (1'b1),
+        .clocken2       (1'b1),         .clocken3       (1'b1),
+        .data_b         (32'hFFFFFFFF),
+        .rden_a         (1'b1),         .rden_b         (1'b1),
+        .wren_b         (1'b0),
+        .eccstatus      (),             .q_a            ()
+    );
 
 endmodule

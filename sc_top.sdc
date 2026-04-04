@@ -51,10 +51,3 @@ set_false_path -from [get_ports {rst_n}]
 # -----------------------------------------------------------------------------
 set_false_path -to [get_ports {PC[*]}]
 
-# -----------------------------------------------------------------------------
-# 5.  Saídas do LCD  (HD44780 — setup mínimo de 195 ns, sem restrição FPGA)
-# -----------------------------------------------------------------------------
-set_false_path -to [get_ports {lcd_data[*]}]
-set_false_path -to [get_ports {lcd_rs_pin}]
-set_false_path -to [get_ports {lcd_rw_pin}]
-set_false_path -to [get_ports {lcd_e_pin}]

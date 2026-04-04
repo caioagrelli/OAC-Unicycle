@@ -39,11 +39,7 @@ module sc_datapath (
     // Opcode fed back to the control unit
     output logic [6:0]  Opcode,
     // Observability: current PC (useful for SignalTap / testbench)
-    output logic [31:0] PC,
-    // MMIO: LCD controller interface (routed from sc_dmem)
-    output logic        lcd_valid,
-    output logic        lcd_rs,
-    output logic [7:0]  lcd_byte
+    output logic [31:0] PC
 );
 
     // -------------------------------------------------------------------------
@@ -80,13 +76,14 @@ module sc_datapath (
         else        pc_reg <= pc_next;
     end
 
-    // assign PC = pc_reg;
+    assign PC = pc_reg;
 
     // -------------------------------------------------------------------------
     // Instruction Memory
-    // Word address = pc[9:2]; leitura assíncrona (MLAB, sem clock)
+    // Word address = pc[9:2]; altsyncram clocked on ~clk, output UNREGISTERED
     // -------------------------------------------------------------------------
     sc_imem imem (
+        .clk   (clk),
         .addr  (pc_reg[9:2]),
         .instr (instr)
     );
@@ -156,17 +153,14 @@ module sc_datapath (
 
     // -------------------------------------------------------------------------
     // Data Memory
-    // Word address = alu_result[9:2]; leitura assíncrona (MLAB, sem clock)
+    // Word address = alu_result[9:2]; altsyncram clocked on ~clk, output UNREGISTERED
     // -------------------------------------------------------------------------
     sc_dmem dmem (
         .clk       (clk),
         .MemWrite  (MemWrite),
         .addr      (alu_result[9:2]),
         .WriteData (read_data2),
-        .ReadData  (mem_read_data),
-        .lcd_valid (lcd_valid),
-        .lcd_rs    (lcd_rs),
-        .lcd_byte  (lcd_byte)
+        .ReadData  (mem_read_data)
     );
 
     // -------------------------------------------------------------------------

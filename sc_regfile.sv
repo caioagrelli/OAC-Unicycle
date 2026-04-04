@@ -43,8 +43,11 @@ module sc_regfile (
     // -------------------------------------------------------------------------
     // Synchronous write on rising edge
     // Writing to x0 is ignored (rd != 0 guard)
+    // Using 'always' instead of 'always_ff' so that ModelSim allows the
+    // separate 'initial' block above to coexist on the same variable.
+    // Synthesis result is identical: Quartus infers flip-flops either way.
     // -------------------------------------------------------------------------
-    always_ff @(posedge clk) begin
+    always @(posedge clk) begin
         if (RegWrite && rd != 5'b0)
             regs[rd] <= WriteData;
     end
