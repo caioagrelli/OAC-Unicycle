@@ -160,7 +160,7 @@ vlog -sv ../sc_alu.sv ../sc_alu_ctrl.sv ../sc_control.sv \
 
 > Os arquivos `program.hex` e `data.hex` devem estar no diretório de trabalho da simulação. Copie-os para `modelsim/`.
 
-### 2. Verificar a implementação (aluno)
+### 2. Verificar a implementação
 
 O arquivo `golden.txt` deve estar presente no diretório de trabalho (fornecido pelo professor).
 
@@ -255,4 +255,3 @@ run -all
 
 - Patterson, D. A.; Hennessy, J. L. *Computer Organization and Design: RISC-V Edition*. 2ª ed. Morgan Kaufmann, 2020. Capítulos 4.1–4.4.
 - [RISC-V Instruction Set Manual, Volume I: Unprivileged ISA](https://riscv.org/specifications/)
-- Intel Quartus Prime Lite Edition 21.1.1
