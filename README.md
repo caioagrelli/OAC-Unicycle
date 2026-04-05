@@ -36,7 +36,7 @@ sc_top
 
 ### Memórias — leitura assíncrona
 
-`sc_imem` e `sc_dmem` são implementadas como arrays SystemVerilog (`logic [31:0] mem [0:255]`) com leitura puramente combinatorial:
+`sc_imem` e `sc_dmem` são implementadas como arrays SystemVerilog (`logic [31:0] mem [0:255]`) com leitura puramente combinacional:
 
 ```systemverilog
 assign instr    = rom[addr];   // sc_imem: async, sem clock
@@ -50,9 +50,9 @@ always @(posedge clk)
     if (MemWrite) ram[addr] <= WriteData;
 ```
 
-O Quartus infere **MLAB** (LUT-RAM) automaticamente para arrays com leitura combinatorial, que suportam leitura assíncrona nativamente no Cyclone IV. Não há dependência da biblioteca `altera_mf`.
+O Quartus infere **MLAB** (LUT-RAM) automaticamente para arrays com leitura combinacional, que suportam leitura assíncrona nativamente no Cyclone IV.
 
-### Diagrama de temporização
+<!-- ### Diagrama de temporização
 
 Com leitura assíncrona, o caminho combinacional completo dispõe do período inteiro de **20 ns**:
 
@@ -61,7 +61,7 @@ posedge
   │  PC atualiza (FF)
   │  regfile escreve (FF)
   │
-  ├─── addr = pc[9:2] estável (combinatorial)
+  ├─── addr = pc[9:2] estável (combinacional)
   │       │
   │    instr disponível (sc_imem async)
   │       │
@@ -74,7 +74,7 @@ posedge
 posedge ──────────────────── setup ──────┘
 ```
 
----
+--- -->
 
 ## Sinais de controle
 
@@ -96,7 +96,7 @@ posedge ──────────────────── setup ─�
 |--------------------|-----------|
 | `sc_top.sv`        | Módulo top-level |
 | `sc_cpu.sv`        | CPU: conecta controle e datapath |
-| `sc_control.sv`    | **Unidade de controle** (exercício para os alunos) |
+| `sc_control.sv`    | **Unidade de controle** (precisa ser implementado) |
 | `sc_datapath.sv`   | Datapath completo |
 | `sc_imem.sv`       | Memória de instruções — array SV, leitura async |
 | `sc_dmem.sv`       | Memória de dados — array SV, leitura async, escrita sync |
@@ -159,7 +159,6 @@ vlog -sv ../sc_alu.sv ../sc_alu_ctrl.sv ../sc_control.sv \
 ```
 
 > Os arquivos `program.hex` e `data.hex` devem estar no diretório de trabalho da simulação. Copie-os para `modelsim/`.
-> A biblioteca `altera_mf` **não é necessária** — as memórias são arrays SV puros.
 
 ### 2. Verificar a implementação (aluno)
 
@@ -223,30 +222,6 @@ MEM[05] = 00000007
 MEM[06] = 00000001
 MEM[07] = 00000000
 ```
-
----
-
-## Síntese (Quartus Prime)
-
-1. Abra `quartus/riscv_single_cycle.qpf` no Quartus Prime 21.1.1 Lite.
-2. Execute **Processing → Start Compilation** (`Ctrl+L`).
-3. Grave o bitstream na placa: **Tools → Programmer**.
-
-> O Quartus infere MLAB automaticamente para `sc_imem` e `sc_dmem` devido à leitura combinatorial. Para 256 × 32 bits, o custo é de aproximadamente 160 ALMs — compatível com o EP4CE115.
-
-### Pinos mapeados (DE2-115)
-
-| Sinal   | Pino | Descrição                  |
-|---------|------|----------------------------|
-| `clk`   | Y2   | CLOCK_50 (50 MHz)          |
-| `rst_n` | M23  | KEY[0] (reset ativo-baixo) |
-
-### Restrições de timing (`sc_top.sdc`)
-
-- Clock principal: 50 MHz (período de 20 ns)
-- Caminho crítico: posedge → PC → imem (async) → decode → regfile → ALU → dmem (async) → mux → setup
-- `rst_n`: `set_false_path` (reset assíncrono mecânico)
-- `PC[*]`: `set_false_path` (saída para SignalTap/depuração)
 
 ---
 

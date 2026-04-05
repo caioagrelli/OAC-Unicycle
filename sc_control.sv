@@ -27,6 +27,11 @@
 //     2'b00 = Load/Store (force ADD)
 //     2'b01 = Branch     (force SUB)
 //     2'b10 = R-type     (ALU Control decodes Funct3/Funct7)
+//
+// Exercise:
+//   Implement the always_comb block below.
+//   Use the opcode constants and the control signal table above as reference.
+//   Validate your implementation by running sc_cpu_tb against golden.txt.
 // =============================================================================
 
 `timescale 1ns / 1ps
@@ -48,8 +53,9 @@ module sc_control (
     localparam BRANCH = 7'b1100011; // beq
 
     always_comb begin
-        // Safe defaults: prevent accidental memory writes or register corruption
-        // when an unrecognized opcode is encountered
+        // Set safe defaults for all signals before the case statement.
+        // This prevents latches and ensures unrecognized opcodes produce
+        // no side effects (no memory writes, no register writes).
         ALUSrc   = 1'b0;
         MemtoReg = 1'b0;
         RegWrite = 1'b0;
@@ -60,46 +66,22 @@ module sc_control (
 
         case (Opcode)
             R_TYPE: begin
-                ALUSrc   = 1'b0; // ALU operand B comes from register rs2
-                MemtoReg = 1'b0; // Write-back data comes from ALU
-                RegWrite = 1'b1; // Result is written into rd
-                MemRead  = 1'b0;
-                MemWrite = 1'b0;
-                Branch   = 1'b0;
-                ALUOp    = 2'b10; // ALU control decodes Funct3/Funct7
+                // TODO: assert the correct control signals for R-type instructions
             end
 
             LOAD: begin
-                ALUSrc   = 1'b1; // ALU operand B comes from sign-extended imm
-                MemtoReg = 1'b1; // Write-back data comes from data memory
-                RegWrite = 1'b1; // Load result written into rd
-                MemRead  = 1'b1; // Read from data memory
-                MemWrite = 1'b0;
-                Branch   = 1'b0;
-                ALUOp    = 2'b00; // ADD: compute address rs1 + imm
+                // TODO: assert the correct control signals for lw
             end
 
             STORE: begin
-                ALUSrc   = 1'b1; // ALU operand B comes from sign-extended imm
-                MemtoReg = 1'b0; // Don't-care: no register write
-                RegWrite = 1'b0; // Store does not write registers
-                MemRead  = 1'b0;
-                MemWrite = 1'b1; // Write to data memory
-                Branch   = 1'b0;
-                ALUOp    = 2'b00; // ADD: compute address rs1 + imm
+                // TODO: assert the correct control signals for sw
             end
 
             BRANCH: begin
-                ALUSrc   = 1'b0; // ALU operand B comes from register rs2
-                MemtoReg = 1'b0; // Don't-care: no register write
-                RegWrite = 1'b0; // Branch does not write registers
-                MemRead  = 1'b0;
-                MemWrite = 1'b0;
-                Branch   = 1'b1; // Branch unit checks Zero flag
-                ALUOp    = 2'b01; // SUB: subtract rs1 - rs2 to get Zero
+                // TODO: assert the correct control signals for beq
             end
 
-            default: ; // All signals remain at safe defaults (no operation)
+            default: ; // signals remain at safe defaults
         endcase
     end
 
