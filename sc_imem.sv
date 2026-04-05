@@ -11,9 +11,9 @@
 //   Quartus infers MLAB (LUT-RAM) which natively supports async reads.
 //
 //   Timing view (50 MHz, T = 20 ns):
-//     posedge → PC updated → addr = pc[9:2] stable →
-//     instr available combinatorially →
-//     decode → regfile → ALU → dmem(async) → mux → write_back →
+//     posedge -> PC updated -> addr = pc[9:2] stable ->
+//     instr available combinatorially ->
+//     decode -> regfile -> ALU -> dmem(async) -> mux -> write_back ->
 //     setup before next posedge
 //
 //   The full 20 ns period is available for the combinatorial datapath.

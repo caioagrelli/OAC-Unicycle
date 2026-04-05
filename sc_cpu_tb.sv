@@ -1,6 +1,6 @@
 // =============================================================================
 // sc_cpu_tb.sv
-// Testbench for sc_cpu — verification against golden.txt
+// Testbench for sc_cpu - verification against golden.txt
 //
 // -- What this testbench does --------------------------------------------------
 //   1. Runs the CPU until halt (PC stable for two consecutive cycles).
@@ -10,9 +10,9 @@
 //
 // -- Prerequisites -------------------------------------------------------------
 //   golden.txt must be present in the ModelSim working directory.
-//   program.mif and data.mif must also be present there.
+//   program.hex and data.hex must also be present there.
 //
-// -- Expected results for program.mif -----------------------------------------
+// -- Expected results for program.hex -----------------------------------------
 //   x0  = 00000000  (hardwired zero)
 //   x1  = 00000005  (A = 5,    lw)
 //   x2  = 00000003  (B = 3,    lw)
@@ -38,7 +38,7 @@
 //             ../sc_sign_ext.sv ../sc_regfile.sv               \
 //             ../sc_imem.sv ../sc_dmem.sv                      \
 //             ../sc_datapath.sv ../sc_cpu.sv ../sc_cpu_tb.sv
-//   vsim -L altera_mf_ver work.sc_cpu_tb
+//   vsim work.sc_cpu_tb
 //   run -all
 // =============================================================================
 
@@ -49,7 +49,7 @@ module sc_cpu_tb;
     // =========================================================================
     // Parameters
     // =========================================================================
-    parameter int CLK_PERIOD   = 20;   // ns — 50 MHz
+    parameter int CLK_PERIOD   = 20;   // ns - 50 MHz
     parameter int RESET_CYCLES = 4;    // cycles rst_n held low
     parameter int MAX_CYCLES   = 60;   // timeout budget
 
@@ -78,7 +78,7 @@ module sc_cpu_tb;
     int cycle = 0;
 
     // =========================================================================
-    // Register-write monitor (rising edge — same edge regfile writes)
+    // Register-write monitor (rising edge - same edge regfile writes)
     // Prints every write to x1..x31 as it happens.
     // =========================================================================
     always @(posedge clk) begin
@@ -94,7 +94,7 @@ module sc_cpu_tb;
     end
 
     // =========================================================================
-    // Memory-write monitor (rising edge — same edge altsyncram Port A writes)
+    // Memory-write monitor (rising edge - same edge sc_dmem writes)
     // Prints every SW as it happens.
     // =========================================================================
     always @(posedge clk) begin
@@ -137,7 +137,7 @@ module sc_cpu_tb;
         // --- Reset -----------------------------------------------------------
         rst_n = 0;
         repeat (RESET_CYCLES) @(posedge clk);
-        @(negedge clk);         // release on negedge to avoid setup-time issues
+        @(negedge clk);         // release between posedges to avoid metastability
         rst_n = 1;
 
         // --- Open output file ------------------------------------------------
@@ -148,7 +148,7 @@ module sc_cpu_tb;
         end
 
         // --- Run until halt (PC stable for two consecutive cycles) -----------
-        prev_pc = ~32'h0;   // sentinel — never equals a real PC on cycle 1
+        prev_pc = ~32'h0;   // sentinel - never equals a real PC on cycle 1
 
         while (1) begin
             @(posedge clk);

@@ -6,7 +6,7 @@
 // Init file : data.hex  ($readmemh format, one 32-bit word per line)
 //
 // -- Async read ---------------------------------------------------------------
-//   ReadData = ram[addr] is a continuous assignment — purely combinatorial.
+//   ReadData = ram[addr] is a continuous assignment - purely combinatorial.
 //   As soon as alu_result is stable, ReadData is valid with no clock needed.
 //   Quartus infers MLAB (LUT-RAM) which natively supports async reads.
 //

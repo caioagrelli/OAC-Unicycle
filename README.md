@@ -26,34 +26,53 @@ sc_top
 └── sc_cpu
     ├── sc_control      — Unidade de controle principal (decodifica opcode)
     └── sc_datapath
-        ├── sc_imem     — Memória de instruções (256 × 32 bits, program.mif)
+        ├── sc_imem     — Memória de instruções (256 × 32 bits, program.hex)
         ├── sc_regfile  — Banco de registradores (32 × 32 bits)
         ├── sc_sign_ext — Extensor de sinal (formatos I, S, B)
         ├── sc_alu_ctrl — Controle da ALU (ALUOp + Funct3/Funct7 → Operation)
         ├── sc_alu      — ALU de 32 bits (add, sub, or, and, slt)
-        └── sc_dmem     — Memória de dados (256 × 32 bits, data.mif)
+        └── sc_dmem     — Memória de dados (256 × 32 bits, data.hex)
 ```
+
+### Memórias — leitura assíncrona
+
+`sc_imem` e `sc_dmem` são implementadas como arrays SystemVerilog (`logic [31:0] mem [0:255]`) com leitura puramente combinatorial:
+
+```systemverilog
+assign instr    = rom[addr];   // sc_imem: async, sem clock
+assign ReadData = ram[addr];   // sc_dmem: async, sem clock
+```
+
+Escritas em `sc_dmem` (instrução `sw`) são síncronas na borda de subida:
+
+```systemverilog
+always @(posedge clk)
+    if (MemWrite) ram[addr] <= WriteData;
+```
+
+O Quartus infere **MLAB** (LUT-RAM) automaticamente para arrays com leitura combinatorial, que suportam leitura assíncrona nativamente no Cyclone IV. Não há dependência da biblioteca `altera_mf`.
 
 ### Diagrama de temporização
 
-As memórias (`sc_imem`, `sc_dmem`) usam `altsyncram` com `clock0 = ~clk` e saída não-registrada (`UNREGISTERED`). Isso garante que o endereço seja capturado na **borda de descida** e a saída esteja disponível combinatoriamente antes da próxima **borda de subida**:
+Com leitura assíncrona, o caminho combinacional completo dispõe do período inteiro de **20 ns**:
 
 ```
-posedge  ──┐          ┌── posedge
-           │ negedge  │
-           └────┬─────┘
-                │
-           imem/dmem capturam
-           endereço → dado disponível
-           combinatoriamente
-                │
-           decode → regfile → ALU → mux → setup
-                                              │
-                                         próximo posedge
-                                         (PC e regfile atualizam)
+posedge
+  │  PC atualiza (FF)
+  │  regfile escreve (FF)
+  │
+  ├─── addr = pc[9:2] estável (combinatorial)
+  │       │
+  │    instr disponível (sc_imem async)
+  │       │
+  │    decode → regfile read → ALU → addr estável
+  │                                      │
+  │                                  ReadData disponível (sc_dmem async)
+  │                                      │
+  │                                  mux → write_back estável
+  │                                      │
+posedge ──────────────────── setup ──────┘
 ```
-
-Todo o caminho combinacional dispõe do período completo de **20 ns**.
 
 ---
 
@@ -79,24 +98,24 @@ Todo o caminho combinacional dispõe do período completo de **20 ns**.
 | `sc_cpu.sv`        | CPU: conecta controle e datapath |
 | `sc_control.sv`    | **Unidade de controle** (exercício para os alunos) |
 | `sc_datapath.sv`   | Datapath completo |
-| `sc_imem.sv`       | Memória de instruções (ROM, `altsyncram`) |
-| `sc_dmem.sv`       | Memória de dados (RAM, `altsyncram`) |
+| `sc_imem.sv`       | Memória de instruções — array SV, leitura async |
+| `sc_dmem.sv`       | Memória de dados — array SV, leitura async, escrita sync |
 | `sc_regfile.sv`    | Banco de registradores |
 | `sc_alu.sv`        | ALU de 32 bits |
 | `sc_alu_ctrl.sv`   | Controle da ALU |
 | `sc_sign_ext.sv`   | Extensor de sinal |
-| `sc_cpu_tb.sv`     | Testbench com geração e verificação de golden file |
-| `program.mif`      | Programa de teste — formato Altera (referência / Quartus) |
-| `program.hex`      | Programa de teste — formato `$readmemh` (simulação / síntese) |
-| `data.mif`         | Memória de dados inicial — formato Altera (referência / Quartus) |
-| `data.hex`         | Memória de dados inicial — formato `$readmemh` (simulação / síntese) |
+| `sc_cpu_tb.sv`     | Testbench com verificação por golden file |
+| `program.hex`      | Programa de teste (formato `$readmemh`) |
+| `data.hex`         | Memória de dados inicial (formato `$readmemh`) |
+| `program.mif`      | Programa de teste (formato Altera — referência) |
+| `data.mif`         | Memória de dados inicial (formato Altera — referência) |
 | `sc_top.sdc`       | Restrições de timing (TimeQuest, 50 MHz) |
 | `quartus/`         | Projeto Quartus Prime (`.qpf`, `.qsf`) |
 | `modelsim/`        | Ambiente de simulação ModelSim |
 
 ---
 
-## Programa de teste (`program.mif`)
+## Programa de teste (`program.hex`)
 
 O programa cobre todas as instruções suportadas e produz resultados determinísticos verificáveis:
 
@@ -139,12 +158,12 @@ vlog -sv ../sc_alu.sv ../sc_alu_ctrl.sv ../sc_control.sv \
          ../sc_datapath.sv ../sc_cpu.sv ../sc_cpu_tb.sv
 ```
 
-> Os arquivos `program.hex` e `data.hex` devem estar no diretório de trabalho da simulação. Copie-os para `modelsim/` ou ajuste o caminho no `.mpf`.
-> A biblioteca `altera_mf` não é mais necessária — `sc_imem` e `sc_dmem` são arrays SV puros.
+> Os arquivos `program.hex` e `data.hex` devem estar no diretório de trabalho da simulação. Copie-os para `modelsim/`.
+> A biblioteca `altera_mf` **não é necessária** — as memórias são arrays SV puros.
 
 ### 2. Verificar a implementação (aluno)
 
-O arquivo `golden.txt` deve estar presente no diretório de trabalho da simulação (fornecido pelo professor).
+O arquivo `golden.txt` deve estar presente no diretório de trabalho (fornecido pelo professor).
 
 ```tcl
 vsim work.sc_cpu_tb
@@ -154,9 +173,9 @@ run -all
 Durante a simulação, cada escrita em registrador ou memória é impressa no console:
 
 ```
-[cycle   2] REG  x1  <= 00000005
-[cycle   3] REG  x2  <= 00000003
-[cycle   4] REG  x3  <= 00000008
+[cycle   1] REG  x1  <= 00000005
+[cycle   2] REG  x2  <= 00000003
+[cycle   3] REG  x3  <= 00000008
 ...
 [cycle   9] MEM  [word 02] <= 00000008
 [cycle  10] MEM  [word 03] <= 00000002
@@ -213,16 +232,19 @@ MEM[07] = 00000000
 2. Execute **Processing → Start Compilation** (`Ctrl+L`).
 3. Grave o bitstream na placa: **Tools → Programmer**.
 
+> O Quartus infere MLAB automaticamente para `sc_imem` e `sc_dmem` devido à leitura combinatorial. Para 256 × 32 bits, o custo é de aproximadamente 160 ALMs — compatível com o EP4CE115.
+
 ### Pinos mapeados (DE2-115)
 
-| Sinal  | Pino | Descrição                  |
-|--------|------|----------------------------|
-| `clk`  | Y2   | CLOCK_50 (50 MHz)          |
-| `rst_n`| M23  | KEY[0] (reset ativo-baixo) |
+| Sinal   | Pino | Descrição                  |
+|---------|------|----------------------------|
+| `clk`   | Y2   | CLOCK_50 (50 MHz)          |
+| `rst_n` | M23  | KEY[0] (reset ativo-baixo) |
 
 ### Restrições de timing (`sc_top.sdc`)
 
 - Clock principal: 50 MHz (período de 20 ns)
+- Caminho crítico: posedge → PC → imem (async) → decode → regfile → ALU → dmem (async) → mux → setup
 - `rst_n`: `set_false_path` (reset assíncrono mecânico)
 - `PC[*]`: `set_false_path` (saída para SignalTap/depuração)
 
@@ -245,7 +267,12 @@ module sc_control (
 );
 ```
 
-Implemente o `case` sobre `Opcode` para os quatro tipos de instrução conforme a tabela de sinais de controle acima. Após implementar, use o testbench em modo de verificação para validar.
+Implemente o `case` sobre `Opcode` para os quatro tipos de instrução conforme a tabela de sinais de controle acima. Após implementar, use o testbench para validar:
+
+```tcl
+vsim work.sc_cpu_tb
+run -all
+```
 
 ---
 

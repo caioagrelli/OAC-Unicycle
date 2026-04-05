@@ -4,12 +4,12 @@
 //
 // Instantiates and connects all datapath components:
 //
-//   sc_imem    : instruction memory (256 words, program.mif)
+//   sc_imem    : instruction memory (256 words, program.hex)
 //   sc_regfile : 32 x 32-bit register file
 //   sc_sign_ext: sign extender (I / S / B immediate formats)
 //   sc_alu_ctrl: ALU control (ALUOp + Funct3/Funct7 -> Operation)
 //   sc_alu     : 32-bit ALU (add, sub, or, and, slt)
-//   sc_dmem    : data memory (256 words, data.mif)
+//   sc_dmem    : data memory (256 words, data.hex)
 //
 // Muxes implemented as combinatorial assigns:
 //   ALU Source  : ALUSrc  -> selects register rs2 or sign-extended immediate
@@ -80,7 +80,7 @@ module sc_datapath (
 
     // -------------------------------------------------------------------------
     // Instruction Memory
-    // Word address = pc[9:2]; altsyncram clocked on ~clk, output UNREGISTERED
+    // Word address = pc[9:2]; async read - addr drives rom[] combinatorially
     // -------------------------------------------------------------------------
     sc_imem imem (
         .addr  (pc_reg[9:2]),
@@ -152,7 +152,7 @@ module sc_datapath (
 
     // -------------------------------------------------------------------------
     // Data Memory
-    // Word address = alu_result[9:2]; altsyncram clocked on ~clk, output UNREGISTERED
+    // Word address = alu_result[9:2]; async read - addr drives ram[] combinatorially
     // -------------------------------------------------------------------------
     sc_dmem dmem (
         .clk       (clk),

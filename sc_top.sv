@@ -4,12 +4,12 @@
 //
 // Hierarchy:
 //   sc_top
-//   └── sc_cpu          — RISC-V CPU (control + datapath)
-//       ├── sc_control
-//       └── sc_datapath
-//           ├── sc_imem, sc_regfile, sc_sign_ext
-//           ├── sc_alu_ctrl, sc_alu
-//           └── sc_dmem
+//     sc_cpu          - RISC-V CPU (control + datapath)
+//       sc_control
+//       sc_datapath
+//         sc_imem, sc_regfile, sc_sign_ext
+//         sc_alu_ctrl, sc_alu
+//         sc_dmem
 //
 // Target board: DE2-115 (Intel Cyclone IV E, 50 MHz clock)
 //   CLOCK_50  -> clk
