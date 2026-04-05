@@ -86,8 +86,10 @@ Todo o caminho combinacional dispõe do período completo de **20 ns**.
 | `sc_alu_ctrl.sv`   | Controle da ALU |
 | `sc_sign_ext.sv`   | Extensor de sinal |
 | `sc_cpu_tb.sv`     | Testbench com geração e verificação de golden file |
-| `program.mif`      | Programa de teste (cobre todas as instruções) |
-| `data.mif`         | Memória de dados inicial |
+| `program.mif`      | Programa de teste — formato Altera (referência / Quartus) |
+| `program.hex`      | Programa de teste — formato `$readmemh` (simulação / síntese) |
+| `data.mif`         | Memória de dados inicial — formato Altera (referência / Quartus) |
+| `data.hex`         | Memória de dados inicial — formato `$readmemh` (simulação / síntese) |
 | `sc_top.sdc`       | Restrições de timing (TimeQuest, 50 MHz) |
 | `quartus/`         | Projeto Quartus Prime (`.qpf`, `.qsf`) |
 | `modelsim/`        | Ambiente de simulação ModelSim |
@@ -137,25 +139,30 @@ vlog -sv ../sc_alu.sv ../sc_alu_ctrl.sv ../sc_control.sv \
          ../sc_datapath.sv ../sc_cpu.sv ../sc_cpu_tb.sv
 ```
 
-> As MIF (`program.mif`, `data.mif`) devem estar no diretório de trabalho da simulação. Copie-as para `modelsim/` ou ajuste o caminho no `.mpf`.
+> Os arquivos `program.hex` e `data.hex` devem estar no diretório de trabalho da simulação. Copie-os para `modelsim/` ou ajuste o caminho no `.mpf`.
+> A biblioteca `altera_mf` não é mais necessária — `sc_imem` e `sc_dmem` são arrays SV puros.
 
-### 2. Gerar o golden file (professor)
+### 2. Verificar a implementação (aluno)
+
+O arquivo `golden.txt` deve estar presente no diretório de trabalho da simulação (fornecido pelo professor).
 
 ```tcl
-vsim -L altera_mf_ver -GbGOLDEN_MODE=1 work.sc_cpu_tb
+vsim work.sc_cpu_tb
 run -all
 ```
 
-Gera `golden.txt` com o traço de PC e o estado final dos registradores e memória.
+Durante a simulação, cada escrita em registrador ou memória é impressa no console:
 
-### 3. Verificar a implementação (aluno)
-
-```tcl
-vsim -L altera_mf_ver work.sc_cpu_tb
-run -all
+```
+[cycle   2] REG  x1  <= 00000005
+[cycle   3] REG  x2  <= 00000003
+[cycle   4] REG  x3  <= 00000008
+...
+[cycle   9] MEM  [word 02] <= 00000008
+[cycle  10] MEM  [word 03] <= 00000002
 ```
 
-Gera `output.txt` e compara linha a linha com `golden.txt`. O resultado é impresso no console:
+Ao final, gera `output.txt` e compara linha a linha com `golden.txt`:
 
 ```
 === PASS: all 42 lines match ===

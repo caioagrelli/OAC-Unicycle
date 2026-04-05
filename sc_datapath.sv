@@ -83,7 +83,6 @@ module sc_datapath (
     // Word address = pc[9:2]; altsyncram clocked on ~clk, output UNREGISTERED
     // -------------------------------------------------------------------------
     sc_imem imem (
-        .clk   (clk),
         .addr  (pc_reg[9:2]),
         .instr (instr)
     );

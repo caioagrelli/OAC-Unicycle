@@ -1,39 +1,29 @@
 // =============================================================================
 // sc_cpu_tb.sv
-// Testbench for sc_cpu — golden-file generation and verification
+// Testbench for sc_cpu — verification against golden.txt
 //
-// -- Modes --------------------------------------------------------------------
-//   GOLDEN_MODE = 1  (professor)
-//     Simulates the reference implementation and writes golden.txt.
-//     Distribute golden.txt to students alongside an empty sc_control.sv.
+// -- What this testbench does --------------------------------------------------
+//   1. Runs the CPU until halt (PC stable for two consecutive cycles).
+//   2. Prints to console every register write and every memory write.
+//   3. Writes output.txt with the PC trace and final state (registers + memory).
+//   4. Compares output.txt line-by-line against golden.txt and prints PASS/FAIL.
 //
-//   GOLDEN_MODE = 0  (student, default)
-//     Simulates the student's sc_control.sv, writes output.txt, then
-//     compares it line-by-line against golden.txt and prints PASS / FAIL.
-//
-// -- What is recorded (golden.txt / output.txt) --------------------------------
-//   One line per clock cycle after reset:
-//     CYCLE   N  PC=xxxxxxxx
-//   Separator on halt (PC unchanged):
-//     ---
-//   Registers x0..x10 at halt:
-//     xN  = xxxxxxxx
-//   ---
-//   Data-memory words 00..07 at halt (written by SW instructions):
-//     MEM[ww] = xxxxxxxx
+// -- Prerequisites -------------------------------------------------------------
+//   golden.txt must be present in the ModelSim working directory.
+//   program.mif and data.mif must also be present there.
 //
 // -- Expected results for program.mif -----------------------------------------
 //   x0  = 00000000  (hardwired zero)
-//   x1  = 00000005  (A = 5,   loaded by lw)
-//   x2  = 00000003  (B = 3,   loaded by lw)
-//   x3  = 00000008  (A+B = 8, add)
-//   x4  = 00000002  (A-B = 2, sub)
-//   x5  = 00000001  (A AND B, and)
-//   x6  = 00000007  (A OR  B, or)
-//   x7  = 00000001  (3 < 5,   slt  true)
-//   x8  = 00000000  (5 < 3,   slt  false)
-//   x9  = 00000008  (lw roundtrip: reloaded from mem[8] = x3)
-//   x10 = 00000000  (SKIPPED by taken beq — must stay 0)
+//   x1  = 00000005  (A = 5,    lw)
+//   x2  = 00000003  (B = 3,    lw)
+//   x3  = 00000008  (A+B = 8,  add)
+//   x4  = 00000002  (A-B = 2,  sub)
+//   x5  = 00000001  (A AND B,  and)
+//   x6  = 00000007  (A OR  B,  or)
+//   x7  = 00000001  (3 < 5,    slt true)
+//   x8  = 00000000  (5 < 3,    slt false)
+//   x9  = 00000008  (lw roundtrip: mem[8] = x3)
+//   x10 = 00000000  (SKIPPED by taken beq; if executed wrongly, x10 = 16)
 //   MEM[00] = 00000005  (initial A, not overwritten)
 //   MEM[01] = 00000003  (initial B, not overwritten)
 //   MEM[02] = 00000008  (sw x3)
@@ -43,19 +33,13 @@
 //   MEM[06] = 00000001  (sw x7)
 //   MEM[07] = 00000000  (sw x8)
 //
-// -- How to run (ModelSim) ----------------------------------------------------
-//   Professor (generate golden):
-//     vsim -L altera_mf_ver -Gbv_GOLDEN_MODE=1 work.sc_cpu_tb
-//     run -all
-//
-//   Student (verify):
-//     vsim -L altera_mf_ver work.sc_cpu_tb
-//     run -all
-//
-//   Compile all files first:
-//     vlog sc_imem.sv sc_dmem.sv sc_regfile.sv sc_sign_ext.sv \
-//          sc_alu.sv sc_alu_ctrl.sv sc_control.sv        \
-//          sc_datapath.sv sc_cpu.sv sc_cpu_tb.sv
+// -- How to run (ModelSim) -----------------------------------------------------
+//   vlog -sv ../sc_alu.sv ../sc_alu_ctrl.sv ../sc_control.sv  \
+//             ../sc_sign_ext.sv ../sc_regfile.sv               \
+//             ../sc_imem.sv ../sc_dmem.sv                      \
+//             ../sc_datapath.sv ../sc_cpu.sv ../sc_cpu_tb.sv
+//   vsim -L altera_mf_ver work.sc_cpu_tb
+//   run -all
 // =============================================================================
 
 `timescale 1ns / 1ps
@@ -68,9 +52,6 @@ module sc_cpu_tb;
     parameter int CLK_PERIOD   = 20;   // ns — 50 MHz
     parameter int RESET_CYCLES = 4;    // cycles rst_n held low
     parameter int MAX_CYCLES   = 60;   // timeout budget
-
-    // Set to 1 to write golden.txt; leave 0 to verify against it.
-    parameter bit GOLDEN_MODE  = 0;
 
     // =========================================================================
     // DUT
@@ -92,19 +73,49 @@ module sc_cpu_tb;
     always #(CLK_PERIOD / 2) clk = ~clk;
 
     // =========================================================================
+    // Cycle counter (shared between monitors and main sequence)
+    // =========================================================================
+    int cycle = 0;
+
+    // =========================================================================
+    // Register-write monitor (rising edge — same edge regfile writes)
+    // Prints every write to x1..x31 as it happens.
+    // =========================================================================
+    always @(posedge clk) begin
+        if (rst_n &&
+            dut.datapath.regfile.RegWrite &&
+            dut.datapath.regfile.rd != 5'b0)
+        begin
+            $display("[cycle %3d] REG  x%-2d <= %08h",
+                cycle + 1,
+                dut.datapath.regfile.rd,
+                dut.datapath.regfile.WriteData);
+        end
+    end
+
+    // =========================================================================
+    // Memory-write monitor (rising edge — same edge altsyncram Port A writes)
+    // Prints every SW as it happens.
+    // =========================================================================
+    always @(posedge clk) begin
+        if (rst_n && dut.datapath.dmem.MemWrite) begin
+            $display("[cycle %3d] MEM  [word %02h] <= %08h",
+                cycle + 1,
+                dut.datapath.dmem.addr,
+                dut.datapath.dmem.WriteData);
+        end
+    end
+
+    // =========================================================================
     // Data-memory write shadow
-    //
-    // Captures every SW write on the falling edge, which is the same edge
-    // used by altsyncram (clock0 = ~clk) to register writes in sc_dmem.
-    // This lets the golden file report the final data-memory contents without
-    // needing to read back from the opaque altsyncram IP.
+    // Mirrors every SW so dump_state() can report the final memory contents.
     // =========================================================================
     logic [31:0] mem_shadow [0:255];
 
     initial
         for (int i = 0; i < 256; i++) mem_shadow[i] = '0;
 
-    always @(negedge clk)
+    always @(posedge clk)
         if (rst_n && dut.datapath.dmem.MemWrite)
             mem_shadow[dut.datapath.dmem.addr] <= dut.datapath.dmem.WriteData;
 
@@ -121,7 +132,6 @@ module sc_cpu_tb;
     // =========================================================================
     integer      fd;
     logic [31:0] prev_pc;
-    int          cycle;
 
     initial begin
         // --- Reset -----------------------------------------------------------
@@ -131,15 +141,14 @@ module sc_cpu_tb;
         rst_n = 1;
 
         // --- Open output file ------------------------------------------------
-        fd = $fopen(GOLDEN_MODE ? "golden.txt" : "output.txt", "w");
+        fd = $fopen("output.txt", "w");
         if (fd == 0) begin
-            $display("ERROR: could not open output file.");
+            $display("ERROR: could not open output.txt.");
             $finish;
         end
 
         // --- Run until halt (PC stable for two consecutive cycles) -----------
-        prev_pc = ~32'h0;   // sentinel value — never equals a real PC
-        cycle   = 0;
+        prev_pc = ~32'h0;   // sentinel — never equals a real PC on cycle 1
 
         while (1) begin
             @(posedge clk);
@@ -163,26 +172,21 @@ module sc_cpu_tb;
 
         $fclose(fd);
 
-        // --- Generate or verify ----------------------------------------------
-        if (GOLDEN_MODE)
-            $display("Golden file written -> golden.txt");
-        else
-            verify_output();
+        // --- Verify against golden -------------------------------------------
+        verify_output();
 
         $finish;
     end
 
     // =========================================================================
     // dump_state
-    // Appends register x0..x10 and data-memory words 00..07 to fd.
-    // Uses hierarchical references valid in simulation (not synthesised).
+    // Appends registers x0..x10 and data-memory words 00..07 to output.txt.
     // =========================================================================
     task automatic dump_state;
         logic [31:0] v;
 
         $fdisplay(fd, "---");
         for (int i = 0; i <= 10; i++) begin
-            // x0 is hardwired to zero; read the array for x1..x10
             v = (i == 0) ? 32'h0 : dut.datapath.regfile.regs[i];
             $fdisplay(fd, "x%-2d = %08h", i, v);
         end
@@ -194,8 +198,7 @@ module sc_cpu_tb;
 
     // =========================================================================
     // verify_output
-    // Compares output.txt line-by-line against golden.txt and reports
-    // PASS or FAIL with details about every mismatch found.
+    // Compares output.txt line-by-line against golden.txt.
     // =========================================================================
     task automatic verify_output;
         integer fg, fo;
@@ -205,7 +208,7 @@ module sc_cpu_tb;
 
         fg = $fopen("golden.txt", "r");
         if (fg == 0) begin
-            $display("ERROR: golden.txt not found — run with GOLDEN_MODE=1 first.");
+            $display("ERROR: golden.txt not found.");
             return;
         end
         fo = $fopen("output.txt", "r");
@@ -217,7 +220,7 @@ module sc_cpu_tb;
             ng = $fgets(lg, fg);
             no = $fgets(lo, fo);
 
-            if (ng == 0 && no == 0) break;   // both files ended cleanly
+            if (ng == 0 && no == 0) break;
 
             lineno++;
 
@@ -234,7 +237,6 @@ module sc_cpu_tb;
 
             if (lg != lo) begin
                 errs++;
-                // Strip the trailing newline for a cleaner display
                 $display("  line %3d MISMATCH", lineno);
                 $display("    expected: %s", lg.substr(0, lg.len() - 2));
                 $display("    got:      %s", lo.substr(0, lo.len() - 2));
