@@ -1,235 +1,105 @@
-# RISC-V Single-Cycle Processor
+# ⚙️ RISC-V Single-Cycle Processor — Unidade de Controle
 
-Implementação em SystemVerilog de um processador RISC-V de ciclo único, baseada no Capítulo 4 de *Patterson & Hennessy — Computer Organization and Design (RISC-V Edition)*. Alvo: placa **DE2-115** (Intel Cyclone IV E, EP4CE115F29C7, 50 MHz).
+<div align="center">
 
----
+![SystemVerilog](https://img.shields.io/badge/SystemVerilog-HDL-blue?style=for-the-badge)
+![UFPE](https://img.shields.io/badge/UFPE-CIn-red?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-acadêmico-lightgrey?style=for-the-badge)
+![RISC-V](https://img.shields.io/badge/ISA-RISC--V-green?style=for-the-badge)
 
-## Instruções suportadas
+**Projeto acadêmico desenvolvido para a disciplina de Laboratório de Organização e Arquitetura de Computadores (CIN0012) — CIn/UFPE (2026)**
 
-| Tipo   | Instrução | Opcode    | Funct3 | Funct7   |
-|--------|-----------|-----------|--------|----------|
-| R-type | `add`     | `0110011` | `000`  | `0000000`|
-| R-type | `sub`     | `0110011` | `000`  | `0100000`|
-| R-type | `and`     | `0110011` | `111`  | `0000000`|
-| R-type | `or`      | `0110011` | `110`  | `0000000`|
-| R-type | `slt`     | `0110011` | `010`  | `0000000`|
-| I-type | `lw`      | `0000011` | `010`  | —        |
-| S-type | `sw`      | `0100011` | `010`  | —        |
-| B-type | `beq`     | `1100011` | `000`  | —        |
+</div>
 
 ---
 
-## Arquitetura
+## 📌 Sobre o Projeto
+
+Implementação da **Unidade de Controle** de um processador **RISC-V monociclo** em **SystemVerilog**, como parte do Laboratório 05 da disciplina CIN0012.
+
+O módulo `sc_control` foi desenvolvido com foco em:
+- Decodificação do **Opcode** para gerar sinais de controle corretos
+- Suporte às instruções **R-type, Load (lw), Store (sw) e Branch (beq)**
+- Defaults seguros para opcodes não reconhecidos, evitando efeitos colaterais
+- Separação clara entre **lógica de controle** e **datapath**, seguindo a arquitetura de Patterson & Hennessy
+
+---
+
+## 📁 Estrutura do Projeto
 
 ```
-sc_top
-└── sc_cpu
-    ├── sc_control      — Unidade de controle principal (decodifica opcode)
-    └── sc_datapath
-        ├── sc_imem     — Memória de instruções (256 × 32 bits, program.hex)
-        ├── sc_regfile  — Banco de registradores (32 × 32 bits)
-        ├── sc_sign_ext — Extensor de sinal (formatos I, S, B)
-        ├── sc_alu_ctrl — Controle da ALU (ALUOp + Funct3/Funct7 → Operation)
-        ├── sc_alu      — ALU de 32 bits (add, sub, or, and, slt)
-        └── sc_dmem     — Memória de dados (256 × 32 bits, data.hex)
+RISC-V-SINGLE-CYCLE-PROCESSOR/
+├── modelsim/
+│   ├── data.mif
+│   └── program.mif
+├── sc_alu_ctrl.sv
+├── sc_alu.sv
+├── sc_control.sv          # ← Arquivo implementado nesta atividade
+├── sc_cpu_tb.sv
+├── sc_cpu.sv
+├── sc_datapath.sv
+├── sc_dmem.sv
+├── sc_imem.sv
+├── sc_regfile.sv
+├── sc_sign_ext.sv
+├── sc_top.sv
+└── README.md
 ```
 
-### Memórias — leitura assíncrona
+| Arquivo | Descrição |
+|---------|-----------|
+| [`sc_control.sv`](sc_control.sv) | **Unidade de Controle — implementada nesta atividade** |
+| [`sc_alu_ctrl.sv`](sc_alu_ctrl.sv) | Controle da ALU (decodifica Funct3/Funct7) |
+| [`sc_alu.sv`](sc_alu.sv) | Unidade Lógico-Aritmética |
+| [`sc_datapath.sv`](sc_datapath.sv) | Datapath do processador |
+| [`sc_cpu.sv`](sc_cpu.sv) | Integração entre controle e datapath |
+| [`sc_cpu_tb.sv`](sc_cpu_tb.sv) | Testbench para simulação |
+| [`sc_dmem.sv`](sc_dmem.sv) | Memória de dados |
+| [`sc_imem.sv`](sc_imem.sv) | Memória de instruções |
+| [`sc_regfile.sv`](sc_regfile.sv) | Banco de registradores |
+| [`sc_sign_ext.sv`](sc_sign_ext.sv) | Extensão de sinal |
+| [`sc_top.sv`](sc_top.sv) | Top-level do projeto |
 
-`sc_imem` e `sc_dmem` são implementadas como arrays SystemVerilog (`logic [31:0] mem [0:255]`) com leitura puramente combinacional:
+---
+
+## 🎮 Entradas e Saídas — `sc_control`
+
+### Entrada
+
+| Sinal     | Largura | Descrição |
+|-----------|---------|-----------|
+| `Opcode`  | 7 bits  | Campo `[6:0]` da instrução RISC-V |
+
+### Saídas
+
+| Sinal      | Largura | Descrição |
+|------------|---------|-----------|
+| `ALUSrc`   | 1 bit   | `0` = usa `rs2`; `1` = usa imediato |
+| `MemtoReg` | 1 bit   | `1` = dado da memória vai pro registrador |
+| `RegWrite` | 1 bit   | `1` = escrita habilitada no banco de reg. |
+| `MemRead`  | 1 bit   | `1` = leitura de memória habilitada |
+| `MemWrite` | 1 bit   | `1` = escrita de memória habilitada |
+| `Branch`   | 1 bit   | `1` = instrução de desvio condicional |
+| `ALUOp`    | 2 bits  | Operação da ALU: `00`=ADD, `01`=SUB, `10`=R-type |
+
+---
+
+## 🔢 Instruções Suportadas
+
+| Tipo    | Opcode        | `ALUSrc` | `RegWrite` | `MemRead` | `MemWrite` | `Branch` | `ALUOp` |
+|---------|---------------|:--------:|:----------:|:---------:|:----------:|:--------:|:-------:|
+| R-type  | `7'b0110011`  | `0`      | `1`        | `0`       | `0`        | `0`      | `10`    |
+| Load    | `7'b0000011`  | `1`      | `1`        | `1`       | `0`        | `0`      | `00`    |
+| Store   | `7'b0100011`  | `1`      | `0`        | `0`       | `1`        | `0`      | `00`    |
+| Branch  | `7'b1100011`  | `0`      | `0`        | `0`       | `0`        | `1`      | `01`    |
+
+---
+
+## 💻 Código — `sc_control.sv`
 
 ```systemverilog
-assign instr    = rom[addr];   // sc_imem: async, sem clock
-assign ReadData = ram[addr];   // sc_dmem: async, sem clock
-```
+`timescale 1ns / 1ps
 
-Escritas em `sc_dmem` (instrução `sw`) são síncronas na borda de subida:
-
-```systemverilog
-always @(posedge clk)
-    if (MemWrite) ram[addr] <= WriteData;
-```
-
-O Quartus infere **MLAB** (LUT-RAM) automaticamente para arrays com leitura combinacional, que suportam leitura assíncrona nativamente no Cyclone IV.
-
-<!-- ### Diagrama de temporização
-
-Com leitura assíncrona, o caminho combinacional completo dispõe do período inteiro de **20 ns**:
-
-```
-posedge
-  │  PC atualiza (FF)
-  │  regfile escreve (FF)
-  │
-  ├─── addr = pc[9:2] estável (combinacional)
-  │       │
-  │    instr disponível (sc_imem async)
-  │       │
-  │    decode → regfile read → ALU → addr estável
-  │                                      │
-  │                                  ReadData disponível (sc_dmem async)
-  │                                      │
-  │                                  mux → write_back estável
-  │                                      │
-posedge ──────────────────── setup ──────┘
-```
-
---- -->
-
-## Sinais de controle
-
-| Sinal    | R-type | `lw` | `sw` | `beq` |
-|----------|:------:|:----:|:----:|:-----:|
-| ALUSrc   | 0      | 1    | 1    | 0     |
-| MemtoReg | 0      | 1    | —    | —     |
-| RegWrite | 1      | 1    | 0    | 0     |
-| MemRead  | 0      | 1    | 0    | 0     |
-| MemWrite | 0      | 0    | 1    | 0     |
-| Branch   | 0      | 0    | 0    | 1     |
-| ALUOp    | `10`   | `00` | `00` | `01`  |
-
----
-
-## Arquivos
-
-| Arquivo            | Descrição |
-|--------------------|-----------|
-| `sc_top.sv`        | Módulo top-level |
-| `sc_cpu.sv`        | CPU: conecta controle e datapath |
-| `sc_control.sv`    | **Unidade de controle** (precisa ser implementado) |
-| `sc_datapath.sv`   | Datapath completo |
-| `sc_imem.sv`       | Memória de instruções — array SV, leitura async |
-| `sc_dmem.sv`       | Memória de dados — array SV, leitura async, escrita sync |
-| `sc_regfile.sv`    | Banco de registradores |
-| `sc_alu.sv`        | ALU de 32 bits |
-| `sc_alu_ctrl.sv`   | Controle da ALU |
-| `sc_sign_ext.sv`   | Extensor de sinal |
-| `sc_cpu_tb.sv`     | Testbench com verificação por golden file |
-| `program.hex`      | Programa de teste (formato `$readmemh`) |
-| `data.hex`         | Memória de dados inicial (formato `$readmemh`) |
-| `program.mif`      | Programa de teste (formato Altera — referência) |
-| `data.mif`         | Memória de dados inicial (formato Altera — referência) |
-| `sc_top.sdc`       | Restrições de timing (TimeQuest, 50 MHz) |
-| `quartus/`         | Projeto Quartus Prime (`.qpf`, `.qsf`) |
-| `modelsim/`        | Ambiente de simulação ModelSim |
-
----
-
-## Programa de teste (`program.hex`)
-
-O programa cobre todas as instruções suportadas e produz resultados determinísticos verificáveis:
-
-```asm
-lw  x1,  0(x0)      # x1 = 5  (A)
-lw  x2,  4(x0)      # x2 = 3  (B)
-add x3,  x1, x2     # x3 = 8
-sub x4,  x1, x2     # x4 = 2
-and x5,  x1, x2     # x5 = 1
-or  x6,  x1, x2     # x6 = 7
-slt x7,  x2, x1     # x7 = 1  (3 < 5, true)
-slt x8,  x1, x2     # x8 = 0  (5 < 3, false)
-sw  x3,  8(x0)      # mem[8]  = 8
-sw  x4, 12(x0)      # mem[12] = 2
-sw  x5, 16(x0)      # mem[16] = 1
-sw  x6, 20(x0)      # mem[20] = 7
-sw  x7, 24(x0)      # mem[24] = 1
-sw  x8, 28(x0)      # mem[28] = 0
-beq x1,  x2, +8     # NÃO tomado (x1 ≠ x2)
-lw  x9,  8(x0)      # x9 = 8  (verifica roundtrip sw/lw)
-beq x3,  x9, +8     # TOMADO (x3 = x9 = 8), pula próxima instrução
-add x10, x3, x3     # PULADO — x10 = 0; se executado erroneamente, x10 = 16
-beq x0,  x0, 0      # halt
-```
-
----
-
-## Simulação (ModelSim)
-
-### 1. Compilar os arquivos
-
-No terminal do ModelSim (diretório `modelsim/`):
-
-```tcl
-vlib work
-vmap work work
-vlog -sv ../sc_alu.sv ../sc_alu_ctrl.sv ../sc_control.sv \
-         ../sc_sign_ext.sv ../sc_regfile.sv               \
-         ../sc_imem.sv ../sc_dmem.sv                      \
-         ../sc_datapath.sv ../sc_cpu.sv ../sc_cpu_tb.sv
-```
-
-> Os arquivos `program.hex` e `data.hex` devem estar no diretório de trabalho da simulação. Copie-os para `modelsim/`.
-
-### 2. Verificar a implementação
-
-O arquivo `golden.txt` deve estar presente no diretório de trabalho (fornecido pelo professor).
-
-```tcl
-vsim work.sc_cpu_tb
-run -all
-```
-
-Durante a simulação, cada escrita em registrador ou memória é impressa no console:
-
-```
-[cycle   1] REG  x1  <= 00000005
-[cycle   2] REG  x2  <= 00000003
-[cycle   3] REG  x3  <= 00000008
-...
-[cycle   9] MEM  [word 02] <= 00000008
-[cycle  10] MEM  [word 03] <= 00000002
-```
-
-Ao final, gera `output.txt` e compara linha a linha com `golden.txt`:
-
-```
-=== PASS: all 42 lines match ===
-```
-ou
-```
-=== FAIL: 3 mismatch(es) in 42 lines ===
-  line  15 MISMATCH
-    expected: CYCLE  15  PC=0000003c
-    got:      CYCLE  15  PC=00000040
-```
-
-### Conteúdo do golden file
-
-```
-CYCLE   1  PC=00000000
-CYCLE   2  PC=00000004
-...
-CYCLE  18  PC=00000048
----
-x0  = 00000000
-x1  = 00000005
-x2  = 00000003
-x3  = 00000008
-x4  = 00000002
-x5  = 00000001
-x6  = 00000007
-x7  = 00000001
-x8  = 00000000
-x9  = 00000008
-x10 = 00000000
----
-MEM[00] = 00000005
-MEM[01] = 00000003
-MEM[02] = 00000008
-MEM[03] = 00000002
-MEM[04] = 00000001
-MEM[05] = 00000007
-MEM[06] = 00000001
-MEM[07] = 00000000
-```
-
----
-
-## Exercício: implementar `sc_control.sv`
-
-O arquivo `sc_control.sv` contém a unidade de controle principal. A interface é:
-
-```systemverilog
 module sc_control (
     input  logic [6:0] Opcode,
     output logic       ALUSrc,
@@ -240,18 +110,173 @@ module sc_control (
     output logic       Branch,
     output logic [1:0] ALUOp
 );
+
+    localparam R_TYPE = 7'b0110011; // add, sub, and, or, slt
+    localparam LOAD   = 7'b0000011; // lw
+    localparam STORE  = 7'b0100011; // sw
+    localparam BRANCH = 7'b1100011; // beq
+
+    always_comb begin
+        // Safe defaults: no side effects for unrecognized opcodes
+        ALUSrc   = 1'b0;
+        MemtoReg = 1'b0;
+        RegWrite = 1'b0;
+        MemRead  = 1'b0;
+        MemWrite = 1'b0;
+        Branch   = 1'b0;
+        ALUOp    = 2'b00;
+
+        case (Opcode)
+            R_TYPE: begin
+                ALUSrc   = 1'b0;
+                MemtoReg = 1'b0;
+                RegWrite = 1'b1;
+                MemRead  = 1'b0;
+                MemWrite = 1'b0;
+                Branch   = 1'b0;
+                ALUOp    = 2'b10;
+            end
+            LOAD: begin
+                ALUSrc   = 1'b1;
+                MemtoReg = 1'b1;
+                RegWrite = 1'b1;
+                MemRead  = 1'b1;
+                MemWrite = 1'b0;
+                Branch   = 1'b0;
+                ALUOp    = 2'b00;
+            end
+            STORE: begin
+                ALUSrc   = 1'b1;
+                MemtoReg = 1'b0;
+                RegWrite = 1'b0;
+                MemRead  = 1'b0;
+                MemWrite = 1'b1;
+                Branch   = 1'b0;
+                ALUOp    = 2'b00;
+            end
+            BRANCH: begin
+                ALUSrc   = 1'b0;
+                MemtoReg = 1'b0;
+                RegWrite = 1'b0;
+                MemRead  = 1'b0;
+                MemWrite = 1'b0;
+                Branch   = 1'b1;
+                ALUOp    = 2'b01;
+            end
+            default: ; // sinais permanecem nos defaults seguros
+        endcase
+    end
+
+endmodule
 ```
 
-Implemente o `case` sobre `Opcode` para os quatro tipos de instrução conforme a tabela de sinais de controle acima. Após implementar, use o testbench para validar:
+---
 
-```tcl
+## ⚙️ Principais Conceitos Utilizados
+
+| Conceito | Aplicação no Projeto |
+|----------|----------------------|
+| `always_comb` + `case` | Lógica combinacional pura para decodificação do Opcode |
+| Safe defaults | Todos os sinais iniciam em `0` — evita comportamento indefinido |
+| `localparam` | Mapeamento legível dos opcodes RISC-V |
+| Separação controle/datapath | `sc_control` gera sinais; `sc_datapath` executa o fluxo de dados |
+| `ALUOp` de 2 bits | Passa a decisão final de operação para o `sc_alu_ctrl` |
+
+---
+
+## 🖥️ Simulação no ModelSim
+
+Para rodar a simulação:
+
+```bash
+# Compilar todos os arquivos
+vlog -sv *.sv
+
+# Executar o testbench
 vsim work.sc_cpu_tb
+
+# Adicionar ondas e rodar
+add wave -r /*
 run -all
 ```
 
 ---
 
-## Referências
+## 📸 Resultado da Simulação
 
-- Patterson, D. A.; Hennessy, J. L. *Computer Organization and Design: RISC-V Edition*. 2ª ed. Morgan Kaufmann, 2020. Capítulos 4.1–4.4.
-- [RISC-V Instruction Set Manual, Volume I: Unprivileged ISA](https://riscv.org/specifications/)
+![Simulação ModelSim](img/simulation.png)
+
+A simulação foi executada no **ModelSim** com `run -all` e todos os 40 pontos de verificação foram validados com sucesso contra o arquivo de referência (*golden file*):
+
+```
+=== PASS: all 40 lines match ===
+Time: 450 ns   Iteration: 1   Instance: /sc_cpu_tb
+```
+
+### 🔍 Análise dos ciclos
+
+**Instruções R-type e Load — escrita em registradores (ciclos 1–8):**
+
+| Ciclo | Registrador | Valor (hex) | Decimal |
+|-------|-------------|-------------|---------|
+| 1     | `x1`        | `00000005`  | 5       |
+| 2     | `x2`        | `00000003`  | 3       |
+| 3     | `x3`        | `00000008`  | **8 = 5 + 3** ✅ |
+| 4     | `x4`        | `00000002`  | 2       |
+| 5     | `x5`        | `00000001`  | 1       |
+| 6     | `x6`        | `00000007`  | 7       |
+| 7     | `x7`        | `00000001`  | 1       |
+| 8     | `x8`        | `00000000`  | 0       |
+
+**Instruções Store — escrita na memória (ciclos 9–14):**
+
+| Ciclo | Endereço    | Valor (hex) |
+|-------|-------------|-------------|
+| 9     | `[word 02]` | `00000008`  |
+| 10    | `[word 03]` | `00000002`  |
+| 11    | `[word 04]` | `00000001`  |
+| 12    | `[word 05]` | `00000007`  |
+| 13    | `[word 06]` | `00000001`  |
+| 14    | `[word 07]` | `00000000`  |
+
+**Instrução Load após branch (ciclo 16):**
+
+| Ciclo | Registrador | Valor (hex) | Observação |
+|-------|-------------|-------------|------------|
+| 16    | `x9`        | `00000008`  | **lw** carrega da memória — desvio executado corretamente ✅ |
+
+> O salto do ciclo 14 para o ciclo 16 (sem ciclo 15) confirma que a instrução **`beq` foi tomada corretamente**, alterando o PC e pulando uma instrução — evidência direta de que o sinal `Branch` e o `ALUOp=01` da unidade de controle funcionaram como esperado.
+
+---
+
+## 🚨 Tratamento de Casos Especiais
+
+| Situação | Comportamento |
+|----------|---------------|
+| Opcode não reconhecido | Todos os sinais ficam em `0` — nenhum efeito colateral |
+| Branch não tomado | `Branch=1`, mas o PC só desvia se `zero=1` na ALU |
+| Store/Branch sem `RegWrite` | `MemtoReg` é *don't care* — sem escrita no banco |
+
+---
+
+## 👥 Integrantes
+
+| Nome          | E-mail               |
+|---------------|----------------------|
+| Caio Agrelli  | caarr@cin.ufpe.br    |
+| Lucas David   | ldlf@cin.ufpe.br     |
+| João Gustavo  | jggp@cin.ufpe.br     |
+| Thales Afonso | tadg@cin.ufpe.br     |
+
+---
+
+## 🏫 Contexto Acadêmico
+
+| Campo       | Informação                                               |
+|-------------|----------------------------------------------------------|
+| Disciplina  | Laboratório de Organização e Arquitetura de Computadores |
+| Atividade   | Laboratório 05 — Implementação Monociclo do RISC-V       |
+| Instituição | Centro de Informática – UFPE (CIn)                       |
+| Professores | Edna Barros e Victor Medeiros                            |
+| Linguagem   | SystemVerilog (HDL)                                      |
+| Ano         | 2026                                                     |
